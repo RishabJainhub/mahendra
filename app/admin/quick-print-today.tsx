@@ -153,6 +153,9 @@ export function QuickPrintToday({ variant = 'inline' }: { variant?: 'inline' | '
                 onMarkPrinted={handleMarkPrinted}
                 marked={marked}
                 markLabel={bundles.length > 1 ? `Mark ${bundles.length} as Printed` : 'Mark as Printed'}
+                bundles={rollMode ? bundles : undefined}
+                widthMM={50}
+                heightMM={25}
               />
             </div>
           </div>

@@ -11,7 +11,7 @@ import {
   type PrintableBillRow,
 } from '@/app/actions/bills';
 import { renderBillPDF, renderBulkBillPDF, renderLabelRollPDF } from '@/lib/pdf';
-import type { LayoutPDF } from '@/lib/pdf/types';
+import type { LayoutPDF, BillStickerBundle } from '@/lib/pdf/types';
 import { PdfPrintTools } from '@/components/pdf/pdf-print-tools';
 import { Button } from '@/components/ui/button';
 import { ButtonLink } from '@/components/ui/button-link';
@@ -47,6 +47,7 @@ export function PrintClient({ layouts, initialDate, bulkPrintEnabled = true }: P
   const [pdfDoc, setPdfDoc] = useState<ReactElement | null>(null);
   const [pdfFile, setPdfFile] = useState('');
   const [selectedBulkIds, setSelectedBulkIds] = useState<string[]>([]);
+  const [loadedBundles, setLoadedBundles] = useState<BillStickerBundle[]>([]);
   const [marked, setMarked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
@@ -107,10 +108,12 @@ export function PrintClient({ layouts, initialDate, bulkPrintEnabled = true }: P
         return;
       }
       const bundle = bundles[0];
+      const singleBundle: BillStickerBundle = { id: billId, bill: bundle.bill, items: bundle.items };
       const doc = rollMode
-        ? renderLabelRollPDF([{ id: billId, bill: bundle.bill, items: bundle.items }])
+        ? renderLabelRollPDF([singleBundle])
         : renderBillPDF(bundle.bill, bundle.items, layout);
       setPdfDoc(doc);
+      setLoadedBundles([singleBundle]);
       setPdfFile(pdfFileName('labels', bundle.bill.bill_date, 1));
       setSelectedBulkIds([billId]);
     } catch (err) {
@@ -141,13 +144,15 @@ export function PrintClient({ layouts, initialDate, bulkPrintEnabled = true }: P
       }
 
       setProgress(`Building PDF for ${bundles.length} bills…`);
+      const mappedBundles: BillStickerBundle[] = bundles.map((b) => ({ id: b.id, bill: b.bill, items: b.items }));
       const doc = rollMode
-        ? renderLabelRollPDF(bundles.map((b) => ({ id: b.id, bill: b.bill, items: b.items })))
+        ? renderLabelRollPDF(mappedBundles)
         : renderBulkBillPDF(
-            bundles.map((b) => ({ id: b.id, bill: b.bill, items: b.items })),
+            mappedBundles,
             layout
           );
       setPdfDoc(doc);
+      setLoadedBundles(mappedBundles);
       setPdfFile(pdfFileName('labels', filterDate, bundles.length));
       setSelectedBulkIds(bundles.map((b) => b.id));
     } catch (err) {
@@ -337,6 +342,9 @@ export function PrintClient({ layouts, initialDate, bulkPrintEnabled = true }: P
         onMarkPrinted={selectedBulkIds.length > 0 ? handleMarkPrinted : undefined}
         marked={marked}
         markLabel={selectedBulkIds.length > 1 ? `Mark ${selectedBulkIds.length} as Printed` : 'Mark as Printed'}
+        bundles={rollMode ? loadedBundles : undefined}
+        widthMM={layout?.label_w ? Math.round(layout.label_w) : 50}
+        heightMM={layout?.label_h ? Math.round(layout.label_h) : 25}
       />
     </div>
   );

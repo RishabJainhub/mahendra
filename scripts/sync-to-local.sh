@@ -26,7 +26,7 @@ RSYNC_EXCLUDES=(
   --exclude .env.local
 )
 
-for dir in lib app components __tests__ scripts supabase; do
+for dir in lib app components __tests__ scripts supabase types; do
   if [ -d "$SOURCE/$dir" ]; then
     rsync -av --delete "${RSYNC_EXCLUDES[@]}" "$SOURCE/$dir/" "$TARGET/$dir/"
   fi

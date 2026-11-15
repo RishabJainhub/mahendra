@@ -15,6 +15,7 @@ export type { BillPDFData, BillItemPDF, LayoutPDF, BillStickerBundle } from '@/l
 export { labelsPerPage, expandBillLabels, computeLabelGrid } from '@/lib/pdf/layout';
 export { fitLabelDescriptionLine, ROLL_LINE1_FIT } from '@/lib/pdf/fit-label-line';
 export { buildStickerLines } from '@/lib/pdf/sticker-lines';
+export { printStickersDirect, type DirectPrintOptions } from '@/lib/pdf/html-print';
 
 /** Fallback layout when none is configured in the DB.
  *  Matches the reference sticker: ~60mm × 25mm landscape, 4 centered lines. */

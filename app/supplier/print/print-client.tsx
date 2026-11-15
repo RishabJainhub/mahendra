@@ -5,6 +5,7 @@ import type { ReactElement } from 'react';
 import { useRouter } from 'next/navigation';
 import { getBillStickers, markBillPrinted } from '@/app/actions/bills';
 import { renderBillPDF, renderLabelRollPDF, DEFAULT_LABEL_LAYOUT } from '@/lib/pdf';
+import type { BillStickerBundle } from '@/lib/pdf/types';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
 import { Label } from '@/components/ui/field';
@@ -26,6 +27,7 @@ export function PrintPageClient({ bills, layout, initialBillId }: Props) {
   const [loading, setLoading] = useState(false);
   const [marked, setMarked] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadedBundles, setLoadedBundles] = useState<BillStickerBundle[]>([]);
   // Roll mode is the daily default — labels go to the Argox CP-2140.
   const [rollMode, setRollMode] = useState(true);
 
@@ -51,6 +53,7 @@ export function PrintPageClient({ bills, layout, initialBillId }: Props) {
         ? renderLabelRollPDF([{ id: billId, bill: sticker.bill, items: sticker.items }])
         : renderBillPDF(sticker.bill, sticker.items, layoutConfig);
       setPdfDoc(doc);
+      setLoadedBundles([{ id: billId, bill: sticker.bill, items: sticker.items }]);
       setFileName(
         rollMode
           ? `labels-roll-${sticker.bill.bill_number}.pdf`
@@ -160,6 +163,9 @@ export function PrintPageClient({ bills, layout, initialBillId }: Props) {
               fileName={fileName}
               onMarkPrinted={pdfDoc ? handleMarkPrinted : undefined}
               marked={marked}
+              bundles={rollMode ? loadedBundles : undefined}
+              widthMM={50}
+              heightMM={25}
             />
           </CardContent>
         </Card>
