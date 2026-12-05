@@ -13,6 +13,7 @@ import {
 import { renderBillPDF, renderBulkBillPDF, renderLabelRollPDF } from '@/lib/pdf';
 import type { LayoutPDF, BillStickerBundle } from '@/lib/pdf/types';
 import { PdfPrintTools } from '@/components/pdf/pdf-print-tools';
+import { StickerSizeSelector, useStickerSize } from '@/components/pdf/sticker-size-selector';
 import { Button } from '@/components/ui/button';
 import { ButtonLink } from '@/components/ui/button-link';
 import { Input } from '@/components/ui/input';
@@ -44,20 +45,29 @@ export function PrintClient({ layouts, initialDate, bulkPrintEnabled = true }: P
   const [bills, setBills] = useState<PrintableBillRow[]>([]);
   const [loadingList, setLoadingList] = useState(false);
   const [loadingPdf, setLoadingPdf] = useState(false);
-  const [pdfDoc, setPdfDoc] = useState<ReactElement | null>(null);
   const [pdfFile, setPdfFile] = useState('');
   const [selectedBulkIds, setSelectedBulkIds] = useState<string[]>([]);
   const [loadedBundles, setLoadedBundles] = useState<BillStickerBundle[]>([]);
   const [marked, setMarked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
-  // Roll mode is the daily default — the shop prints on the Argox CP-2140.
+  // Thermal roll mode is the daily default — auto-fits any roll sticker printer.
   const [rollMode, setRollMode] = useState(true);
+  const stickerSize = useStickerSize();
 
   const layout = useMemo(
     () => layouts.find((l) => l.id === layoutId) ?? layouts[0] ?? null,
     [layouts, layoutId]
   );
+
+  // Derive PDF document live so toggling Thermal Roll Mode or changing A4 layout never leaves stale output.
+  const pdfDoc = useMemo<ReactElement | null>(() => {
+    if (loadedBundles.length === 0) return null;
+    if (rollMode) return renderLabelRollPDF(loadedBundles);
+    return loadedBundles.length === 1
+      ? renderBillPDF(loadedBundles[0].bill, loadedBundles[0].items, layout)
+      : renderBulkBillPDF(loadedBundles, layout);
+  }, [loadedBundles, rollMode, layout]);
 
   const loadBills = useCallback(async () => {
     setLoadingList(true);
@@ -98,7 +108,7 @@ export function PrintClient({ layouts, initialDate, bulkPrintEnabled = true }: P
     setLoadingPdf(true);
     setError(null);
     setMarked(false);
-    setPdfDoc(null);
+    setLoadedBundles([]);
     setSelectedBulkIds([]);
     setProgress(null);
     try {
@@ -109,10 +119,6 @@ export function PrintClient({ layouts, initialDate, bulkPrintEnabled = true }: P
       }
       const bundle = bundles[0];
       const singleBundle: BillStickerBundle = { id: billId, bill: bundle.bill, items: bundle.items };
-      const doc = rollMode
-        ? renderLabelRollPDF([singleBundle])
-        : renderBillPDF(bundle.bill, bundle.items, layout);
-      setPdfDoc(doc);
       setLoadedBundles([singleBundle]);
       setPdfFile(pdfFileName('labels', bundle.bill.bill_date, 1));
       setSelectedBulkIds([billId]);
@@ -133,7 +139,7 @@ export function PrintClient({ layouts, initialDate, bulkPrintEnabled = true }: P
     setLoadingPdf(true);
     setError(null);
     setMarked(false);
-    setPdfDoc(null);
+    setLoadedBundles([]);
     setProgress(`Loading 0 / ${ids.length} bills…`);
 
     try {
@@ -143,15 +149,8 @@ export function PrintClient({ layouts, initialDate, bulkPrintEnabled = true }: P
         return;
       }
 
-      setProgress(`Building PDF for ${bundles.length} bills…`);
+      setProgress(`Building labels for ${bundles.length} bills…`);
       const mappedBundles: BillStickerBundle[] = bundles.map((b) => ({ id: b.id, bill: b.bill, items: b.items }));
-      const doc = rollMode
-        ? renderLabelRollPDF(mappedBundles)
-        : renderBulkBillPDF(
-            mappedBundles,
-            layout
-          );
-      setPdfDoc(doc);
       setLoadedBundles(mappedBundles);
       setPdfFile(pdfFileName('labels', filterDate, bundles.length));
       setSelectedBulkIds(bundles.map((b) => b.id));
@@ -242,20 +241,23 @@ export function PrintClient({ layouts, initialDate, bulkPrintEnabled = true }: P
             </Button>
           </div>
 
-          <div className="flex items-start gap-3 rounded-md border bg-muted/20 p-3">
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <input
-                type="checkbox"
-                checked={rollMode}
-                onChange={(e) => setRollMode(e.target.checked)}
-                className="h-4 w-4"
-              />
-              Label roll mode (Argox CP-2140)
-            </label>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-muted/20 p-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={rollMode}
+                  onChange={(e) => setRollMode(e.target.checked)}
+                  className="h-4 w-4 rounded"
+                />
+                Thermal Roll Mode
+              </label>
+              {rollMode && <StickerSizeSelector state={stickerSize} />}
+            </div>
             <span className="text-xs text-muted-foreground">
               {rollMode
-                ? 'One 50×25mm sticker per page. In Argox driver: media 50×25mm, Landscape, auto-rotate OFF. Calibrate sensor once.'
-                : 'A4 sheet with multiple labels — for preview or regular printers.'}
+                ? `Auto-fits to ${stickerSize.widthMM}×${stickerSize.heightMM}mm. Direct Print pre-configures paper size on any machine.`
+                : 'A4 sheet with multiple labels — for standard desktop printers.'}
             </span>
           </div>
 
@@ -343,8 +345,8 @@ export function PrintClient({ layouts, initialDate, bulkPrintEnabled = true }: P
         marked={marked}
         markLabel={selectedBulkIds.length > 1 ? `Mark ${selectedBulkIds.length} as Printed` : 'Mark as Printed'}
         bundles={rollMode ? loadedBundles : undefined}
-        widthMM={layout?.label_w ? Math.round(layout.label_w) : 50}
-        heightMM={layout?.label_h ? Math.round(layout.label_h) : 25}
+        widthMM={stickerSize.widthMM}
+        heightMM={stickerSize.heightMM}
       />
     </div>
   );

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useRouter } from 'next/navigation';
 import { getBillStickers, markBillPrinted } from '@/app/actions/bills';
@@ -11,6 +11,7 @@ import { Select } from '@/components/ui/select';
 import { Label } from '@/components/ui/field';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { PdfPrintTools } from '@/components/pdf/pdf-print-tools';
+import { StickerSizeSelector, useStickerSize } from '@/components/pdf/sticker-size-selector';
 import { Printer, FileText, ToggleLeft, ToggleRight, Sparkles } from 'lucide-react';
 
 type Props = {
@@ -22,14 +23,13 @@ type Props = {
 export function PrintPageClient({ bills, layout, initialBillId }: Props) {
   const router = useRouter();
   const [billId, setBillId] = useState(initialBillId ?? '');
-  const [pdfDoc, setPdfDoc] = useState<ReactElement | null>(null);
-  const [fileName, setFileName] = useState('labels.pdf');
   const [loading, setLoading] = useState(false);
   const [marked, setMarked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadedBundles, setLoadedBundles] = useState<BillStickerBundle[]>([]);
-  // Roll mode is the daily default — labels go to the Argox CP-2140.
+  // Thermal roll mode is the daily default — auto-fits any roll sticker printer.
   const [rollMode, setRollMode] = useState(true);
+  const stickerSize = useStickerSize();
 
   const layoutConfig = layout ?? DEFAULT_LABEL_LAYOUT;
 
@@ -37,28 +37,33 @@ export function PrintPageClient({ bills, layout, initialBillId }: Props) {
     if (initialBillId) setBillId(initialBillId);
   }, [initialBillId]);
 
+  const pdfDoc = useMemo<ReactElement | null>(() => {
+    if (loadedBundles.length === 0) return null;
+    const bundle = loadedBundles[0];
+    return rollMode
+      ? renderLabelRollPDF([bundle])
+      : renderBillPDF(bundle.bill, bundle.items, layoutConfig);
+  }, [loadedBundles, rollMode, layoutConfig]);
+
+  const fileName = loadedBundles[0]
+    ? rollMode
+      ? `labels-roll-${loadedBundles[0].bill.bill_number}.pdf`
+      : `labels-${loadedBundles[0].bill.bill_number}.pdf`
+    : 'labels.pdf';
+
   async function handleGenerate() {
     if (!billId) return;
     setLoading(true);
     setError(null);
     setMarked(false);
-    setPdfDoc(null);
+    setLoadedBundles([]);
     try {
       const sticker = await getBillStickers(billId);
       if (!sticker) {
         setError('Could not load this bill.');
         return;
       }
-      const doc = rollMode
-        ? renderLabelRollPDF([{ id: billId, bill: sticker.bill, items: sticker.items }])
-        : renderBillPDF(sticker.bill, sticker.items, layoutConfig);
-      setPdfDoc(doc);
       setLoadedBundles([{ id: billId, bill: sticker.bill, items: sticker.items }]);
-      setFileName(
-        rollMode
-          ? `labels-roll-${sticker.bill.bill_number}.pdf`
-          : `labels-${sticker.bill.bill_number}.pdf`
-      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load this bill.');
     } finally {
@@ -67,8 +72,9 @@ export function PrintPageClient({ bills, layout, initialBillId }: Props) {
   }
 
   async function handleMarkPrinted(): Promise<boolean> {
-    if (!billId) return false;
-    const result = await markBillPrinted(billId);
+    const targetBillId = loadedBundles[0]?.id ?? billId;
+    if (!targetBillId) return false;
+    const result = await markBillPrinted(targetBillId);
     if (result.ok) {
       setMarked(true);
       router.refresh();
@@ -94,7 +100,11 @@ export function PrintPageClient({ bills, layout, initialBillId }: Props) {
             <Select
               id="bill"
               value={billId}
-              onChange={(e) => setBillId(e.target.value)}
+              onChange={(e) => {
+                setBillId(e.target.value);
+                setLoadedBundles([]);
+                setMarked(false);
+              }}
               className="max-w-sm"
             >
               <option value="">Select bill</option>
@@ -109,7 +119,7 @@ export function PrintPageClient({ bills, layout, initialBillId }: Props) {
 
           <button
             type="button"
-            onClick={() => { setRollMode((v) => !v); setPdfDoc(null); }}
+            onClick={() => setRollMode((v) => !v)}
             className="flex w-full items-center justify-between rounded-lg border bg-muted/20 p-4 text-left transition-colors hover:bg-muted/30"
           >
             <div className="flex items-start gap-3">
@@ -120,12 +130,12 @@ export function PrintPageClient({ bills, layout, initialBillId }: Props) {
               )}
               <div>
                 <div className="flex items-center gap-2 text-sm font-medium">
-                  Label roll mode (Argox CP-2140)
+                  Thermal Roll Mode
                 </div>
                 <div className="mt-0.5 text-xs text-muted-foreground">
                   {rollMode
-                    ? 'One 50×25mm sticker per page. In Argox driver: media 50×25mm, Landscape, auto-rotate OFF. Calibrate sensor once.'
-                    : 'A4 sheet with multiple labels — for preview or regular printers.'}
+                    ? `Auto-fits to ${stickerSize.widthMM}×${stickerSize.heightMM}mm. Direct Print pre-configures paper size on any machine.`
+                    : 'A4 sheet with multiple labels — for preview or regular desktop printers.'}
                 </div>
               </div>
             </div>
@@ -133,6 +143,12 @@ export function PrintPageClient({ bills, layout, initialBillId }: Props) {
               {rollMode ? 'ON' : 'OFF'}
             </span>
           </button>
+
+          {rollMode && (
+            <div className="rounded-lg border bg-muted/10 px-4 py-2.5">
+              <StickerSizeSelector state={stickerSize} />
+            </div>
+          )}
 
           <div className="flex gap-2">
             <Button onClick={() => void handleGenerate()} disabled={!billId || loading}>
@@ -164,8 +180,8 @@ export function PrintPageClient({ bills, layout, initialBillId }: Props) {
               onMarkPrinted={pdfDoc ? handleMarkPrinted : undefined}
               marked={marked}
               bundles={rollMode ? loadedBundles : undefined}
-              widthMM={50}
-              heightMM={25}
+              widthMM={stickerSize.widthMM}
+              heightMM={stickerSize.heightMM}
             />
           </CardContent>
         </Card>

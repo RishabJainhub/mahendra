@@ -14,6 +14,7 @@ import { renderBulkBillPDF, renderLabelRollPDF, DEFAULT_LABEL_LAYOUT } from '@/l
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
 import { PdfPrintTools } from '@/components/pdf/pdf-print-tools';
+import { StickerSizeSelector, useStickerSize } from '@/components/pdf/sticker-size-selector';
 import { Printer } from 'lucide-react';
 
 type Bundles = Awaited<ReturnType<typeof getBulkBillStickers>>;
@@ -39,6 +40,7 @@ export function QuickPrintToday({ variant = 'inline' }: { variant?: 'inline' | '
   const [rollMode, setRollMode] = useState(true);
   const [marked, setMarked] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const stickerSize = useStickerSize();
 
   async function handleOpen() {
     setLoading(true);
@@ -131,20 +133,23 @@ export function QuickPrintToday({ variant = 'inline' }: { variant?: 'inline' | '
               </Button>
             </div>
             <div className="space-y-4 overflow-y-auto p-4">
-              <div className="flex items-start gap-3 rounded-md border bg-muted/20 p-3">
-                <label className="flex items-center gap-2 text-sm font-medium">
-                  <input
-                    type="checkbox"
-                    checked={rollMode}
-                    onChange={(e) => setRollMode(e.target.checked)}
-                    className="h-4 w-4"
-                  />
-                  Label roll mode (Argox CP-2140)
-                </label>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-muted/20 p-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-2 text-sm font-medium">
+                    <input
+                      type="checkbox"
+                      checked={rollMode}
+                      onChange={(e) => setRollMode(e.target.checked)}
+                      className="h-4 w-4 rounded"
+                    />
+                    Thermal Roll Mode
+                  </label>
+                  {rollMode && <StickerSizeSelector state={stickerSize} />}
+                </div>
                 <span className="text-xs text-muted-foreground">
                   {rollMode
-                    ? 'One 50×25mm sticker per page. In the Argox driver: media 50×25mm, Landscape, auto-rotate OFF.'
-                    : 'A4 sheets with multiple labels — for preview or regular printers.'}
+                    ? `Auto-fits to ${stickerSize.widthMM}×${stickerSize.heightMM}mm. Direct Print pre-configures paper size on any machine.`
+                    : 'A4 sheets with multiple labels — for standard desktop printers.'}
                 </span>
               </div>
               <PdfPrintTools
@@ -154,8 +159,8 @@ export function QuickPrintToday({ variant = 'inline' }: { variant?: 'inline' | '
                 marked={marked}
                 markLabel={bundles.length > 1 ? `Mark ${bundles.length} as Printed` : 'Mark as Printed'}
                 bundles={rollMode ? bundles : undefined}
-                widthMM={50}
-                heightMM={25}
+                widthMM={stickerSize.widthMM}
+                heightMM={stickerSize.heightMM}
               />
             </div>
           </div>
