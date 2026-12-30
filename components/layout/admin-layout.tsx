@@ -11,6 +11,7 @@ import {
   Receipt,
   Users,
   IndianRupee,
+  ClipboardList,
   Settings,
   Menu,
   X,
@@ -28,6 +29,7 @@ const NAV = [
   { href: '/admin/imports', label: 'Imports', icon: FileInput },
   { href: '/admin/pricing', label: 'Pricing', icon: IndianRupee },
   { href: '/admin/print', label: 'Print', icon: Printer, showUnprinted: true },
+  { href: '/admin/log', label: 'Daily log', icon: ClipboardList },
   { href: '/admin/settings', label: 'Settings', icon: Settings },
 ];
 
